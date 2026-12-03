@@ -121,6 +121,12 @@ export ROS_MASTER_URI=http://<robot-ip>:11311 ROS_IP=<pc-ip>
 rviz   # add /map, RobotModel/TF, /patroller/semantic_map
 ```
 
+## Git rules
+
+Follow these for every Git operation (*proposed* until the team agrees):
+
+@docs/rules.md
+
 ## Writing docs
 
 - Language: English. Use short bullet points and **concrete examples**, such as topic names, JSON payloads, commands and file paths, instead of prose.

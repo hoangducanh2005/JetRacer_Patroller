@@ -14,6 +14,9 @@ Newest entries first. Update this file in the same PR as the change it describes
 
 - **No features implemented yet.** Don't assume any code, package or endpoint exists.
 - Docs baseline v0.1, which sets the scope, architecture, contracts and schema.
+- Git rules in `docs/rules.md` (*proposed*), imported by `CLAUDE.md`.
+- Root `.gitignore` for secrets, robot data, model weights and build output.
+- Shared `.claude/settings.json`, which enables the `superpowers` plugin for the whole team.
 
 ## Known Issues and Open Items
 
