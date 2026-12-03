@@ -2,7 +2,7 @@
 
 An autonomous office patrol robot that maps its environment, navigates between rows of desks, determines whether each workspace is in use with a Vision-Language Model (VLM), and publishes the results to an office map on a web dashboard.
 
-**Docs:** [`docs/PRD.md`](docs/PRD.md) sets the MVP scope · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the technical design · [`docs/API-CONTRACTS.md`](docs/API-CONTRACTS.md) has the interfaces · [`docs/DATA-SCHEMA.md`](docs/DATA-SCHEMA.md) has the data model · [`CLAUDE.md`](CLAUDE.md) has the conventions for contributors and AI assistants.
+**Docs:** [`docs/PRD.md`](docs/PRD.md) sets the MVP scope · [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the technical design · [`docs/API-CONTRACTS.md`](docs/API-CONTRACTS.md) has the interfaces · [`docs/DATA-SCHEMA.md`](docs/DATA-SCHEMA.md) has the data model · [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md) has the 7-week schedule · [`CLAUDE.md`](CLAUDE.md) has the conventions for contributors and AI assistants.
 
 > **Status:** Early development — Phase 1. The features, architecture, and tech stack described below are the **planned scope** of the project, not completed functionality.
 

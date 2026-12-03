@@ -5,7 +5,7 @@ Newest entries first. Update this file in the same PR as the change it describes
 ## Current: v0.1.0 (docs only, 2026-12-03)
 
 - **State:** no source code yet. The repo holds `CLAUDE.md` and `docs/`: PRD, ARCHITECTURE, API-CONTRACTS and DATA-SCHEMA.
-- **Active goal:** Stage A, Phase 1. LiDAR mapping (gmapping) and AMCL localization on the robot.
+- **Active goal:** Stage A, Phase 1. LiDAR mapping (gmapping) and AMCL localization on the robot. This is W1 of [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md) (starting 2026-12-07; MVP acceptance at G5 on 2027-01-22).
 - **Next:**
   - Phase 2: autonomous patrol
   - Phase 3: occupancy experiments B0 → E3 (ARCHITECTURE §14)

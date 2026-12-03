@@ -344,6 +344,8 @@ retry_delay_s: 2.0
 
 ## 11. Delivery Plan
 
+- Dates, owners and gates are in [`DEVELOPMENT-PLAN.md`](DEVELOPMENT-PLAN.md), a 7-week plan.
+
 **Stage A — Local validation (robot + AI Server, no web)**
 
 | Phase | Goal | Exit criteria (proposed) |
@@ -416,6 +418,54 @@ docs/                          # PRD.md, ARCHITECTURE.md, contracts
 | **E3** | A small detector on the Nano can settle the clear cases, leaving only ambiguous ones for the VLM | TensorRT person detector on the ROI while stopped. Confident results are decided on the robot, the rest go to the VLM. Evaluation runs in **shadow mode**: the VLM is always called too, and both results are logged. | % of VLM calls avoided, accuracy vs. VLM-only, Nano RAM/GPU (`tegrastats`), navigation rates while inferring, accuracy when the AI Server is unavailable | At least 50% of VLM calls avoided, accuracy no more than 2 points lower, and no drop in navigation rates |
 
 - Shadow mode exists only in Stage A. With no Backend yet, the two results can't conflict.
+
+### 14.1 Dataset and Training Plan
+
+**Principle: measure first, train later.** No model is trained before the robot is built.
+
+- Phases 1–2 (mapping and patrol) use no CV at all.
+- B0–E2 use a **pre-trained VLM, zero-shot**. Only the prompt and the ROI can be tuned.
+- E3 starts from a **pre-trained person detector**, e.g. SSD-MobileNet-v2 (COCO) or PeopleNet.
+- Fine-tune only when the §14 metrics miss their targets.
+
+| Step | When | What |
+|---|---|---|
+| 0. Collect | From Phase 2, once patrols run | Patrols save captures to `~/patroller_data/captures/` (§8). **Use only the robot's own camera**: IMX219-160, 640×480, fisheye. Web images don't match its viewpoint or distortion. |
+| 1. Label | Phase 3 | Fill in `eval/labels.csv` (`capture, slot_id, true_state, neighbour_occupied`). At least 100 captures, ideally 300–500. Add bounding boxes only if the detector will be fine-tuned. |
+| 2. Measure zero-shot | Phase 3 | Run B0 through `ai_server/eval/replay.py`, with no driving needed |
+| 3. Improve, cheapest first | Only if a target is missed | See the table below |
+
+| Order | Method | Cost | Notes |
+|---|---|---|---|
+| 1 | Prompt and ROI tuning (E2) | Hours, no training | Versioned prompts in `ai_server/prompts/` |
+| 2 | Fine-tune the E3 detector | Medium | `jetson-inference` pytorch-ssd. **Train on a GPU PC, not on the Nano** (it has 4 GB). Export ONNX, then run TensorRT on the Nano. *Verify* support on the robot's JetPack. Label boxes in VOC format with CVAT or Label Studio. |
+| 3 | A small ROI classifier for E3 (e.g. MobileNetV2, occupied vs. vacant on the desk crop) | Medium | Learns exactly the question "is this desk in use?". Compare it against the detector inside E3. |
+| 4 | Fine-tune the VLM (LoRA) | Highest | Last resort, and only possible with an open-weights VLM (§15 Q2) |
+
+```bash
+# Option 2: fine-tune the detector (GPU PC), then run it on the Nano. Verify the flags on your jetson-inference version.
+python3 train_ssd.py --dataset-type=voc --data=data/office --model-dir=models/office --epochs=30
+python3 onnx_export.py --model-dir=models/office
+detectnet --model=models/office/ssd-mobilenet.onnx --labels=models/office/labels.txt \
+          --input-blob=input_0 --output-cvg=scores --output-bbox=boxes
+```
+
+**Dataset rules**
+
+- **Cover these scenes:**
+  - a person seated
+  - a person standing at the desk
+  - a person partly hidden
+  - an empty desk
+  - **belongings but no person**, which counts as `vacant` (PRD Q5)
+  - a person at the **next** desk only, to measure wrong-desk errors
+  - a passer-by
+- **Vary the conditions:** time of day and lighting, blinds open and closed, several different days.
+- **Split by day or by patrol session, never by random frame.** Neighbouring frames are near-duplicates, so a random split would make the results look better than they are.
+- **Privacy:**
+  - Capture in the test office only, with the consent of the people who appear.
+  - Never label identity.
+  - Delete the captures after evaluation (§8).
 
 ## 15. Open Questions
 

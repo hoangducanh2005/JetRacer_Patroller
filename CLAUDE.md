@@ -14,7 +14,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   - `CHANGELOG.md`: what's done, what's in progress and the known issues. **Read it before you implement anything, and update it in the same PR.**
   - If code and docs disagree, raise it rather than changing one to match the other without telling anyone.
 - **Current focus: Stage A — local validation, with no backend and no web.** Prove that the robot can **map**, **patrol on its own** and **detect occupancy**. Results are viewed as a semantic map in RViz.
-  - Stage A needs only `robot/` and `ai_server/`. Don't scaffold `backend/` or `frontend/` until Stage B starts.
+  - Stage A needs only `robot/` and `ai_server/`. Don't scaffold `backend/` or `frontend/` until Stage B starts, which is after gate G1 (end of W2) in `docs/DEVELOPMENT-PLAN.md`.
+  - `docs/DEVELOPMENT-PLAN.md` has the 7-week schedule, the gates and the cut order. Check it for what's in scope this week.
   - The occupancy pipeline is chosen by running the experiments B0 → E1 → E2 → E3 (ARCHITECTURE §14). Every pipeline change must be a variant you switch on in config (`pipeline:` in `patrol.yaml`), measured against B0. Never hard-code one.
 - **The web view type is undecided** (custom office view or semantic map, PRD §7). Don't build one before that decision.
 - Check the repo before you assume a package, topic, endpoint or command exists. When you add one, update this file.
