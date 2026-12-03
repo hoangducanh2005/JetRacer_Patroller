@@ -1,0 +1,52 @@
+# See docs/rules.md, "Never commit"
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Robot data and camera captures
+patroller_data/
+*.bag
+*.bag.active
+*.jsonl
+
+# Model weights
+*.pt
+*.pth
+*.onnx
+*.engine
+*.safetensors
+*.gguf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# ROS catkin
+build/
+devel/
+install/
+.catkin_tools/
+.catkin_workspace
+
+# Frontend
+node_modules/
+dist/
+
+# Logs
+*.log
+
+# Personal settings and OS files
+.claude/settings.local.json
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
