@@ -1,0 +1,130 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project status — read first
+
+- **JetRacer_Patroller**: an autonomous office patrol robot. It maps the office, drives between desk rows, uses a VLM to decide whether each workspace is in use, and reports the results.
+- **There is no source code yet.** The repo holds only docs.
+- **Source-of-truth docs:**
+  - `docs/PRD.md`: the MVP scope. Don't build or suggest anything outside it.
+  - `docs/ARCHITECTURE.md`: modules, data flows, decisions.
+  - `docs/API-CONTRACTS.md`: every endpoint, WS event and ROS interface, plus the error codes and retry rules. **If something isn't listed there, it doesn't exist.**
+  - `docs/DATA-SCHEMA.md`: every entity and field, the enums, ID formats and storage locations. **Field names there are canonical.**
+  - `CHANGELOG.md`: what's done, what's in progress and the known issues. **Read it before you implement anything, and update it in the same PR.**
+  - If code and docs disagree, raise it rather than changing one to match the other without telling anyone.
+- **Current focus: Stage A — local validation, with no backend and no web.** Prove that the robot can **map**, **patrol on its own** and **detect occupancy**. Results are viewed as a semantic map in RViz.
+  - Stage A needs only `robot/` and `ai_server/`. Don't scaffold `backend/` or `frontend/` until Stage B starts.
+  - The occupancy pipeline is chosen by running the experiments B0 → E1 → E2 → E3 (ARCHITECTURE §14). Every pipeline change must be a variant you switch on in config (`pipeline:` in `patrol.yaml`), measured against B0. Never hard-code one.
+- **The web view type is undecided** (custom office view or semantic map, PRD §7). Don't build one before that decision.
+- Check the repo before you assume a package, topic, endpoint or command exists. When you add one, update this file.
+
+## Architecture in one screen
+
+| Module | Runs on | Language | Talks to |
+|---|---|---|---|
+| `robot/` | Jetson Nano 4GB on the Waveshare JetRacer ROS AI Kit | ROS 1 catkin, Python 2.7 (C++ only where needed) | AI Server over REST. In Stage B, also the Backend over WS `/ws/robot`, which the robot connects out to. |
+| `ai_server/` | A GPU machine on the LAN (model and host not decided yet) | Python 3, FastAPI | Stateless. It answers the robot (`POST /v1/occupancy`). In Stage B it also pushes each result to the Backend (`POST /api/v1/observations`). |
+| `backend/` (Stage B) | A LAN server | Python 3, FastAPI, PostgreSQL | Robot (WS) and Frontend (REST `/api/v1`, WS `/ws/dashboard`) |
+| `frontend/` (Stage B) | Browser | React, TypeScript, Vite | The Backend only |
+
+Rules that apply across modules (the reasons are in ARCHITECTURE §13):
+
+- **Navigation and safety never depend on the VLM or the network.**
+  - At a stop, the patrol executor may wait up to 5 s per attempt for `/patroller/capture_result`. The robot is stationary and `move_base` keeps running.
+  - On timeout, the result is `unknown` with reason `ai_unavailable`.
+  - ❌ Never make a blocking HTTP call inside a ROS callback. HTTP runs only in `patroller_perception`'s worker thread.
+- **Closed loop: the robot makes the final call.**
+  - The AI Server returns each attempt's result to the robot.
+  - `patroller_patrol` decides whether to retry (E1) or accept an edge decision (E3), then publishes **exactly one** `/patroller/observation` per slot per patrol.
+  - Images never reach the Backend.
+- **No VLM on the Nano. No video or SLAM-map streaming.**
+  - Edge processing runs **only while the robot is stopped**: the quality check, the ROI and the E3 TensorRT detector.
+  - Capture 640×480 JPEGs, a few per stop at most.
+- **Wrap the vendor `jetracer` ROS package; never edit or fork it.** Our packages are named `patroller_*`.
+- **In Stage B, `patroller_bridge` is the only robot node that talks to the Backend.**
+- **No Celery, Redis or other brokers.** There is one robot, and the traffic is small.
+
+## Robot platform facts (from `waveshare/jetracer_ros`)
+
+- Vendor launch files:
+  - `roslaunch jetracer jetracer.launch`: base driver + EKF
+  - `lidar.launch`
+  - `csi_camera.launch`
+  - `slam.launch map_type:=gmapping`
+  - `nav.launch map_file:=...`: map_server + AMCL + move_base/TEB
+- Save a map: `rosrun map_server map_saver -f <name>`.
+- Topics:
+  - `/cmd_vel`
+  - `/odom`: EKF-fused, frame `odom` → `base_footprint`
+  - `/odom_raw`
+  - `/imu`
+  - `/scan`
+  - `/csi_cam_0/image_raw`
+  - `/amcl_pose`
+  - `/move_base/*`
+- Frames: `map` → `odom` → `base_footprint`.
+- **Camera TF gap:** the vendor launch files don't publish `base_footprint → csi_cam_0_link`. `patroller_bringup` must publish it from measured mount values. E2's ROI projection depends on it.
+- The chassis is car-like (Ackermann), so it **can't rotate in place**, and its minimum turning radius is about 0.5 m. Every waypoint needs a reachable heading (`yaw`).
+- For the robot's pose, read TF `map→base_footprint`. Don't use `/amcl_pose`, which only updates after the robot has moved about 0.2 m.
+- **ROS distro:** expected to be Melodic, because the vendor scripts use `#!/usr/bin/python`. Verify with `rosversion -d`.
+- On Melodic, `rospy` is **Python 2.7**, so robot code must avoid:
+  - f-strings, type-hint syntax, `dataclasses`, the walrus operator.
+  - Start each file with `from __future__ import print_function, division`.
+  - ✅ `rospy.loginfo("slot=%s state=%s", slot_id, state)`
+  - ❌ `rospy.loginfo(f"slot={slot_id}")`
+  - Pin Python 2.7-compatible libraries, e.g. `websocket-client` 0.59.x.
+
+## Cross-component contracts
+
+Keep these identical in ROS messages, the AI Server, the API, PostgreSQL and the TS types.
+
+- **Workspace key:** `slot_id`, e.g. `A-03`. It is the only way any module refers to a workspace.
+- **Spatial source of truth: the `map` frame.** It holds the waypoints (where the robot stands), the desk positions and the robot's poses. Any web view is derived from `map`, and only the Backend converts frames.
+- **Units and frames** follow ROS REP 103 / REP 105:
+  - lengths in meters, angles in radians, time in seconds
+  - `yaw` increases counter-clockwise and stays within (-π, π]
+- **Time:** `stamp` / `captured_at` comes from the robot clock, as UTC epoch seconds. Every machine runs NTP (`chrony`).
+- **Occupancy state:** exactly `occupied`, `vacant` or `unknown`, lowercase everywhere.
+  - Use `unknown` whenever the robot can't tell (`reason`: `low_confidence`, `image_unusable`, `out_of_view`, `unreachable`, `ai_unavailable`). Never turn it into `vacant`.
+  - `decided_by` says who decided: `vlm`, `edge` or `rule`. `pipeline` says which experiment variant was running: `B0`, `E1`, `E2` or `E3`.
+  - "No data" (never observed) is **not** a fourth state. It just means there is no observation record yet.
+- **One observation per `(patrol_session_id, slot_id)`.**
+  - On the robot, the patrol executor enforces this.
+  - In Stage B, the Backend upserts each incoming result (API-CONTRACTS §6.1): a higher `attempt` wins, and for the same attempt a real result beats a `rule` placeholder.
+  - `patrol_finished` reconciles the Backend with the robot's final results.
+  - The Backend gets observations from two sources: the AI Server for VLM results, and the bridge for `rule` and `edge` results.
+- **IDs:** `patrol_session_id` = `20261203T103000Z_rows_ab` (no `:`, so it's safe in paths). The other ID formats are in DATA-SCHEMA §1.1.
+- **Changing a contract:** update `API-CONTRACTS.md` / `DATA-SCHEMA.md`, the `.msg`/`.srv`, the Pydantic models and the TS types in the same PR. Breaking changes need a version bump (DATA-SCHEMA §6).
+
+## Robot data (not in git)
+
+- `~/patroller_data/maps/`: SLAM maps
+- `~/patroller_data/waypoints.yaml`: slot → waypoint pose, plus routes (example in ARCHITECTURE §8)
+- `~/patroller_data/observations/*.jsonl`: Stage A observation logs
+- `~/patroller_data/captures/<patrol_session_id>/<slot_id>_<attempt>.jpg` + `.json`: Stage A captures, used for evaluation and offline replay (`ai_server/eval/replay.py`); test office only, deleted after evaluation
+## Commands
+
+There are no build, lint or test commands yet. When you scaffold a component, fill in its row, including a command that runs one single test:
+
+| Component | Run | Lint | Test all | Single test |
+|---|---|---|---|---|
+| `robot/` | TBD | TBD | TBD | TBD |
+| `ai_server/` | TBD | TBD | TBD | TBD |
+| `backend/` | TBD | TBD | TBD | TBD |
+| `frontend/` | TBD | TBD | TBD | TBD |
+
+To view the robot from a dev PC (Stage A):
+
+```bash
+export ROS_MASTER_URI=http://<robot-ip>:11311 ROS_IP=<pc-ip>
+rviz   # add /map, RobotModel/TF, /patroller/semantic_map
+```
+
+## Writing docs
+
+- Language: English. Use short bullet points and **concrete examples**, such as topic names, JSON payloads, commands and file paths, instead of prose.
+- Readers are new team members and AI coding assistants, so write conventions down explicitly.
+- Label anything not yet implemented as *planned* or *proposed*.
+- Put one topic per file in `docs/`. The PRD holds product scope only, with no technology. Technical design goes in `ARCHITECTURE.md` or its own contract docs.
+- When a phase ships, update the roadmap status in `README.md`.
