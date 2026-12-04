@@ -41,7 +41,7 @@ gantt
 
 ## 2. Before W1 (2026-12-03 → 12-04)
 
-- [ ] On the robot, run `rosversion -d` and record the result in `CLAUDE.md`. Melodic means Python 2.7.
+- [x] On the robot, run `rosversion -d` and record the result in `CLAUDE.md`. Melodic means Python 2.7. *(Done 2026-12-03: Melodic, ros_comm 1.14.13.)*
 - [ ] Run the vendor launch files (`jetracer.launch`, `lidar.launch`, `csi_camera.launch`) to confirm that the motors, LiDAR and camera all work.
 - [ ] Set up NTP (`chrony`) on the robot, the GPU machine and the dev PCs.
 - [ ] Test office:

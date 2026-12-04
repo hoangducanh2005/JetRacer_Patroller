@@ -68,7 +68,8 @@ Rules that apply across modules (the reasons are in ARCHITECTURE §13):
 - **Camera TF gap:** the vendor launch files don't publish `base_footprint → csi_cam_0_link`. `patroller_bringup` must publish it from measured mount values. E2's ROI projection depends on it.
 - The chassis is car-like (Ackermann), so it **can't rotate in place**, and its minimum turning radius is about 0.5 m. Every waypoint needs a reachable heading (`yaw`).
 - For the robot's pose, read TF `map→base_footprint`. Don't use `/amcl_pose`, which only updates after the robot has moved about 0.2 m.
-- **ROS distro:** expected to be Melodic, because the vendor scripts use `#!/usr/bin/python`. Verify with `rosversion -d`.
+- **ROS distro: Melodic** (verified on the robot 2026-12-03: `rosversion -d` → `melodic`, ros_comm `1.14.13`).
+- **JetPack 4.5.1** (L4T R32.5.1, from `cat /etc/nv_tegra_release`). Check TensorRT/`jetson-inference` support against this version (E3).
 - On Melodic, `rospy` is **Python 2.7**, so robot code must avoid:
   - f-strings, type-hint syntax, `dataclasses`, the walrus operator.
   - Start each file with `from __future__ import print_function, division`.

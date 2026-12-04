@@ -91,7 +91,8 @@ The details below come from Waveshare's [product page](https://www.waveshare.com
 
 **Vendor software** (ROS 1, catkin package `jetracer`)
 
-- ROS distro: *verify* with `rosversion -d`. Expected to be Melodic on Ubuntu 18.04, since the vendor scripts use `#!/usr/bin/python`, i.e. Python 2.7.
+- ROS distro: **Melodic** on Ubuntu 18.04, i.e. Python 2.7 (verified on the robot 2026-12-03: ros_comm 1.14.13).
+- JetPack: **4.5.1** (L4T R32.5.1, verified 2026-12-03 with `cat /etc/nv_tegra_release`).
 
 | Purpose | Command / file |
 |---|---|
@@ -471,7 +472,7 @@ detectnet --model=models/office/ssd-mobilenet.onnx --labels=models/office/labels
 
 | # | Question | Needed by |
 |---|---|---|
-| 1 | Which ROS distro is on the robot? Expected Melodic; check with `rosversion -d`. | Phase 1 |
+| 1 | ~~Which ROS distro is on the robot?~~ **Resolved 2026-12-03:** Melodic (ros_comm 1.14.13). | — |
 | 2 | Which VLM model, and which GPU machine runs it? What's the latency budget per capture? *Deferred.* | Phase 3 |
 | 3 | Which detector model for E3, and does `jetson-inference`/TensorRT support it on the robot's JetPack? | Phase 3 (E3) |
 | 4 | Are the success thresholds proposed in §14 the right ones? | Phase 3 |
