@@ -17,12 +17,13 @@ Newest entries first. Update this file in the same PR as the change it describes
 - Git rules in `docs/rules.md` (*proposed*), imported by `CLAUDE.md`.
 - Root `.gitignore` for secrets, robot data, model weights and build output.
 - Shared `.claude/settings.json`, which enables the `superpowers` plugin for the whole team.
+- Robot software verified (2026-12-03): ROS **Melodic** (ros_comm 1.14.13), so robot code is Python 2.7; **JetPack 4.5.1** (L4T R32.5.1). Recorded in `CLAUDE.md` and ARCHITECTURE §3.
 
 ## Known Issues and Open Items
 
 | # | Issue | Blocks |
 |---|---|---|
-| 1 | The ROS distro hasn't been checked. It's expected to be Melodic, which means Python 2.7. | Phase 1 |
+| 1 | ~~The ROS distro hasn't been checked.~~ **Resolved 2026-12-03:** Melodic (ros_comm 1.14.13), Python 2.7. | — |
 | 2 | The vendor launch files don't publish the camera TF `base_footprint → csi_cam_0_link` | E2 |
 | 3 | No VLM model or GPU host has been chosen | Phase 3 |
 | 4 | The web view (custom office view or semantic map) isn't decided | Phase 5 |
