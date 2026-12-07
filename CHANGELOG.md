@@ -39,3 +39,9 @@ Newest entries first. Update this file in the same PR as the change it describes
 - **Occupancy flow:** became a **closed loop**. The AI Server returns each result to the robot, and in Stage B it also sends it to the Backend.
 - **Edge compute:** "no inference on the Nano" became **"no VLM on the Nano"**. Light processing and the E3 detector run only while the robot is stopped.
 - **IDs:** `patrol_id` became `patrol_session_id`, e.g. `20261203T103000Z_rows_ab`.
+
+# Third-party skills
+- ros1, robotics-design-patterns, robotics-testing
+  - Source: https://github.com/arpitg1304/robotics-agent-skills @ b470698
+  - License: Apache-2.0 (LICENSE in each folder)
+  - Local change: added a "Project override" note for ROS Melodic / Python 2.7
