@@ -67,6 +67,8 @@ Rules that apply across modules (the reasons are in ARCHITECTURE §13):
 - Frames: `map` → `odom` → `base_footprint`.
 - **Camera TF gap:** the vendor launch files don't publish `base_footprint → csi_cam_0_link`. `patroller_bringup` must publish it from measured mount values. E2's ROI projection depends on it.
 - The chassis is car-like (Ackermann), so it **can't rotate in place**, and its minimum turning radius is about 0.5 m. Every waypoint needs a reachable heading (`yaw`).
+- **Base driver watchdog:** the vendor `jetracer` node zeroes the velocity if no `/cmd_vel` arrives for 1 s. Anything that drives the robot must keep publishing.
+- **Leading-slash frame IDs:** vendor nodes publish `frame_id: "/odom"` (`odom_ekf.py`) and `"/csi_cam_0_link"` (camera). tf2-based consumers, such as RViz on Noetic, may reject these IDs, so use TF and `/amcl_pose` instead of the `/odom` message.
 - For the robot's pose, read TF `map→base_footprint`. Don't use `/amcl_pose`, which only updates after the robot has moved about 0.2 m.
 - **ROS distro: Melodic** (verified on the robot 2026-12-03: `rosversion -d` → `melodic`, ros_comm `1.14.13`).
 - **JetPack 4.5.1** (L4T R32.5.1, from `cat /etc/nv_tegra_release`). Check TensorRT/`jetson-inference` support against this version (E3).
@@ -118,10 +120,29 @@ There are no build, lint or test commands yet. When you scaffold a component, fi
 
 To view the robot from a dev PC (Stage A):
 
-```bash
-export ROS_MASTER_URI=http://<robot-ip>:11311 ROS_IP=<pc-ip>
-rviz   # add /map, RobotModel/TF, /patroller/semantic_map
-```
+- Ubuntu 24.04 has no native ROS 1 packages, so the dev PC uses ROS Noetic from RoboStack in a conda env. Noetic tools work with the robot's Melodic master.
+- One-time setup:
+
+  ```bash
+  conda create -n ros_noetic --override-channels --strict-channel-priority \
+    -c robostack-noetic -c conda-forge ros-noetic-desktop ros-noetic-teleop-twist-keyboard
+  ```
+
+- On the robot, set `ROS_IP` **before** anything starts the ROS master. Otherwise the master advertises the robot's hostname, which the PC can't resolve.
+
+  ```bash
+  export ROS_IP=<robot-ip> ROS_MASTER_URI=http://<robot-ip>:11311
+  roslaunch jetracer nav.launch map_file:=$HOME/patroller_data/maps/office_v1.yaml
+  ```
+
+- On the PC (source `ros_dev_pc.sh`, don't execute it):
+
+  ```bash
+  source robot/patroller_bringup/scripts/ros_dev_pc.sh <robot-ip>    # env, ROS_IP, QT_QPA_PLATFORM=xcb
+  rviz -d robot/patroller_bringup/rviz/amcl_check.rviz                # map, scan, particles, amcl_pose
+  python robot/patroller_bringup/scripts/amcl_check.py --nomotion 20  # PASS/FAIL vs Start (0,0,0)
+  rosrun teleop_twist_keyboard teleop_twist_keyboard.py _speed:=0.2 _turn:=0.5
+  ```
 
 ## Git rules
 
