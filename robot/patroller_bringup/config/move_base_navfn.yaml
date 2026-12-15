@@ -1,0 +1,95 @@
+# move_base settings with the navfn route planner. Use with navigation.launch:
+#   roslaunch patroller_bringup navigation.launch nav_config:=$(rospack find patroller_bringup)/config/move_base_navfn.yaml
+#
+# A full copy of config/move_base.yaml (branch feat/robot-nav-settings, 2026-12-15) plus two keys:
+#   base_global_planner: navfn/NavfnROS                          (last line)
+#   TebLocalPlannerROS/global_plan_overwrite_orientation: true   (navfn gives no heading along the route)
+# This is the exact set driven on the robot on 2026-12-15. Once navfn is accepted, move the two
+# keys into move_base.yaml and delete this file.
+#
+# ----------------------------------------------------------------------------------------------
+# move_base overrides for launch/navigation.launch.
+# navigation.launch includes the vendor jetracer/launch/move_base.launch and
+# then loads this file into the same node namespace (/move_base), so every key
+# here overrides the vendor value. Keys not listed keep the vendor values
+# (jetracer/config/ackman/*.yaml). Check the effective set with:
+#   roslaunch --dump-params patroller_bringup navigation.launch | grep /move_base/
+#
+# Why: the vendor navigation test on 2026-12-14 (office_v1, 3 goals) reached
+# every goal but
+#   - zig-zagged: move_base logged "Control loop missed its desired rate of
+#     5.0Hz" 33 times on one 6 m drive (loops took 0.21-0.39 s; the vendor
+#     jetracer node holds ~100% of one core, CHANGELOG issue 7),
+#   - drove at up to 1.0 m/s (vendor max_vel_x 1.0, acc_lim_x 2.0),
+#   - brushed a chair: the vendor footprint is 0.20 x 0.16 m and the inflation
+#     0.10 m, but the robot is 0.243 x 0.192 m.
+# The values below are proposed starting points. Tune them on the robot and
+# record the result in CHANGELOG.md.
+
+# --- Loop rates: what the Nano can keep up with ------------------------------
+controller_frequency: 3.0     # Hz, vendor 5.0. One TEB cycle took up to 0.39 s.
+planner_frequency: 0.5        # Hz, vendor 1.0. Global replan on a 1984x1984 map.
+
+# --- Robot outline ------------------------------------------------------------
+# base_footprint sits under the LiDAR's middle (lidar.launch: x 0, y 0). Chassis
+# from the Waveshare spec: 0.243 m long, 0.192 m wide. LiDAR position is a photo
+# estimate: ~0.13 m to the rear bumper, ~0.115 m to the front. Plus ~2 cm margin.
+# Measure the LiDAR-to-rear distance on the robot and update these if it differs.
+global_costmap:
+  footprint: [[-0.15, -0.115], [0.135, -0.115], [0.135, 0.115], [-0.15, 0.115]]
+  footprint_padding: 0.0
+  # Keep planned paths away from walls and chairs (vendor 0.10 m). The vendor
+  # global costmap layers are static_layer, obstacle_layer (voxel) and
+  # inflation_layer, so the radius lives under inflation_layer.
+  # 0.60 m with a gentle slope keeps routes in the middle of ~1 m aisles.
+  # Chairs look ~25-30 cm smaller to the LiDAR than they are (CHANGELOG
+  # issue 16), so the robot needs room beyond what it can see.
+  inflation_layer:
+    inflation_radius: 0.60
+    cost_scaling_factor: 3.0  # vendor 10: cost falls off more slowly with distance
+  update_frequency: 0.5       # Hz. The map is static; only the LiDAR adds to it.
+  publish_frequency: 0.5      # Hz. Only for RViz.
+
+local_costmap:
+  # The vendor local costmap has no inflation layer (static_layer +
+  # obstacle_layer only): TEB keeps its own distance, min_obstacle_dist below.
+  footprint: [[-0.15, -0.115], [0.135, -0.115], [0.135, 0.115], [-0.15, 0.115]]
+  footprint_padding: 0.0
+  update_frequency: 3.0       # Hz, matches controller_frequency
+  publish_frequency: 1.0      # Hz. Only for RViz.
+
+# --- TEB local planner --------------------------------------------------------
+TebLocalPlannerROS:
+  global_plan_overwrite_orientation: true
+  # Current speed from the wheels. The vendor /odom (robot_pose_ekf via
+  # odom_ekf.py) carries the pose but its twist is always 0, so TEB planned
+  # every cycle as if the robot stood still: full-lock steering 52-77% of the
+  # time and never above ~0.15 m/s. With odom_raw: full lock 13%, steering
+  # about +-0.20, and it reaches max_vel_x (2026-12-14, goal 1, recorded).
+  odom_topic: odom_raw
+
+  # Speed: vendor 1.0 m/s (its own commented-out value was 0.5). 0.3 felt too
+  # fast in the office once TEB could actually reach it; 3/4 of that.
+  max_vel_x: 0.225            # m/s
+  max_vel_x_backwards: 0.15   # m/s
+  acc_lim_x: 0.3              # m/s^2, vendor 2.0 (its commented-out original was 0.3)
+
+  # Outline TEB avoids: a line along the robot plus min_obstacle_dist around it
+  # covers x -0.30..0.28 m and y +-0.25 m, beyond the outline's corners
+  # (the costmap footprint above is exact). "line" is much cheaper
+  # than "polygon". Vendor: min_obstacle_dist 0.20, inflation_dist 0.20.
+  footprint_model:
+    type: "line"
+    line_start: [-0.05, 0.0]
+    line_end: [0.03, 0.0]
+  # Raised from 0.15 / 0.30 after a chair collision (issue 16): the outer part
+  # of a chair is invisible to the LiDAR. A 1 m aisle leaves ~0.5 m each side.
+  min_obstacle_dist: 0.25     # m, hard minimum clearance from the line
+  inflation_dist: 0.60        # m, soft penalty zone; must be > min_obstacle_dist
+
+  # CPU: only optimise the single best path, not several alternatives
+  # (homotopy classes are the most expensive part of TEB).
+  enable_homotopy_class_planning: false
+  enable_multithreading: false
+  max_global_plan_lookahead_dist: 1.5   # m, shorter band = fewer poses to optimise
+base_global_planner: navfn/NavfnROS
