@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<!--
+  Mapping session in one command: chassis, LiDAR, gmapping and the gamepad.
+    roslaunch patroller_bringup mapping.launch
+
+  Wraps the vendor jetracer package without editing it (ARCHITECTURE D1).
+  It does not include the vendor slam.launch, because that also starts the
+  camera, which stays off while mapping (ARCHITECTURE §9).
+
+  Nodes started by the includes (read from the robot's jetracer/launch/):
+    jetracer.launch  jetracer (base driver, /odom -> /odom_raw), robot_pose_ekf,
+                     odom_ekf_node (/odom), base_footprint_to_imu (static TF)
+    lidar.launch     rplidarNode (/scan, laser_frame), base_footprint_to_laser
+    gmapping.launch  slam_gmapping (parameters overridden below)
+  None of them starts joy_node, so it is started here.
+
+  TF tree (checked on the robot 2026-12-08):
+    map -> odom                       slam_gmapping
+    odom -> base_footprint            robot_pose_ekf
+    base_footprint -> laser_frame     static, lidar.launch
+    base_footprint -> base_imu_link   static, jetracer.launch
+-->
+<launch>
+  <arg name="joy" default="true"
+       doc="Start joy_node and the gamepad teleop on the robot. Use joy:=false when the gamepad is plugged into a PC that runs them instead."/>
+  <arg name="joy_dev" default="/dev/input/js0"/>
+
+  <!-- Chassis: base driver + EKF -->
+  <include file="$(find jetracer)/launch/jetracer.launch"/>
+
+  <!-- LiDAR -->
+  <include file="$(find jetracer)/launch/lidar.launch"/>
+
+  <!-- gmapping: vendor node, our parameters. Loaded after the include, so they win. -->
+  <include file="$(find jetracer)/launch/gmapping.launch"/>
+  <rosparam ns="slam_gmapping" command="load"
+            file="$(find patroller_bringup)/config/gmapping.yaml"/>
+
+  <!-- Gamepad -->
+  <group if="$(arg joy)">
+    <node pkg="joy" type="joy_node" name="joy_node" output="screen">
+      <param name="dev" value="$(arg joy_dev)"/>
+      <param name="deadzone" value="0.1"/>
+      <!-- teleop_joy.py stops the robot when /joy is older than 0.5 s,
+           so joy_node must repeat while a stick is held still. -->
+      <param name="autorepeat_rate" value="20.0"/>
+    </node>
+
+    <!-- /joy -> /cmd_vel. Hold button 6 to drive. NOTE: teleop_joy.py is a
+         local file on the robot, untracked in the vendor jetracer repo. -->
+    <node pkg="jetracer" type="teleop_joy.py" name="teleop_joy_node" output="screen"/>
+  </group>
+</launch>

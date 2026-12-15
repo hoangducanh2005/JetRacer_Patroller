@@ -1,0 +1,9 @@
+# R-1 /patroller/start_patrol (API-CONTRACTS §4)
+string route_id              # "rows_ab"
+string patrol_session_id     # empty -> the robot generates one (Stage A); set by the Backend in Stage B
+string[] slot_ids            # empty -> use the route in waypoints.yaml; set by the Backend in Stage B
+---
+bool accepted
+string patrol_session_id
+string error_code            # "" | PATROL_ALREADY_RUNNING | UNKNOWN_ROUTE | WAYPOINT_MISSING | MAP_MISMATCH
+string message
