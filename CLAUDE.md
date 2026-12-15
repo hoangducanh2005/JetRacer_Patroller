@@ -5,7 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project status — read first
 
 - **JetRacer_Patroller**: an autonomous office patrol robot. It maps the office, drives between desk rows, uses a VLM to decide whether each workspace is in use, and reports the results.
-- **There is no source code yet.** The repo holds only docs.
+- **Code so far** (everything else is still docs):
+  - `robot/patroller_bringup`: `launch/mapping.launch` and `config/gmapping.yaml`, plus the dev PC AMCL check tools `rviz/amcl_check.rviz`, `scripts/ros_dev_pc.sh` and `scripts/amcl_check.py`.
+  - `robot/patroller_msgs`: the messages and services of API-CONTRACTS §4.
+  - `robot/patroller_patrol`: `scripts/run_route.py` drives a prepared list of waypoints with `move_base`, and `launch/sim.launch` tries it without the robot. It is **not** the patrol executor: no `/patroller/*` topics or services yet.
 - **Source-of-truth docs:**
   - `docs/PRD.md`: the MVP scope. Don't build or suggest anything outside it.
   - `docs/ARCHITECTURE.md`: modules, data flows, decisions.
@@ -52,9 +55,15 @@ Rules that apply across modules (the reasons are in ARCHITECTURE §13):
   - `roslaunch jetracer jetracer.launch`: base driver + EKF
   - `lidar.launch`
   - `csi_camera.launch`
-  - `slam.launch map_type:=gmapping`
+  - `slam.launch map_type:=gmapping`: includes `jetracer.launch`, `lidar.launch`, **`csi_camera.launch`** and `<map_type>.launch`
   - `nav.launch map_file:=...`: map_server + AMCL + move_base/TEB
-- Save a map: `rosrun map_server map_saver -f <name>`.
+- Checked on the robot (2026-12-08):
+  - The vendor repo is at `~/catkin_ws/src/jetracer_ros` (package name `jetracer`). Workspace built with `catkin_make`.
+  - `lidar.launch` publishes static TF `base_footprint → laser_frame` (z 0.1 m, yaw π: the LiDAR faces backwards).
+  - No vendor launch file starts `joy_node`. The `jetracer` node only subscribes to `/cmd_vel`.
+  - `launch/joy.launch` and `scripts/teleop_joy.py` in the vendor folder are **local, untracked files** added by the team, not vendor code. `mapping.launch` uses `teleop_joy.py`.
+  - The vendor `package.xml` doesn't declare `robot_pose_ekf`, `rplidar_ros` or `gmapping`, so `roslaunch-check` on any launch file that includes vendor launch files always fails.
+- Save a map: `rosrun map_server map_saver -f ~/patroller_data/maps/<map_id>`.
 - Topics:
   - `/cmd_vel`
   - `/odom`: EKF-fused, frame `odom` → `base_footprint`
@@ -109,26 +118,45 @@ Keep these identical in ROS messages, the AI Server, the API, PostgreSQL and the
 - `~/patroller_data/captures/<patrol_session_id>/<slot_id>_<attempt>.jpg` + `.json`: Stage A captures, used for evaluation and offline replay (`ai_server/eval/replay.py`); test office only, deleted after evaluation
 ## Commands
 
-There are no build, lint or test commands yet. When you scaffold a component, fill in its row, including a command that runs one single test:
+When you scaffold a component, fill in its row, including a command that runs one single test:
 
 | Component | Run | Lint | Test all | Single test |
 |---|---|---|---|---|
-| `robot/` | TBD | TBD | TBD | TBD |
+| `robot/` | On the Jetson: `cd ~/catkin_ws && catkin_make`, then `roslaunch patroller_bringup mapping.launch` | TBD | `cd robot/patroller_patrol && python -m pytest test`. Static check: `roslaunch --nodes patroller_bringup mapping.launch` | `python -m pytest test/test_guard.py -k fit_is_high` |
 | `ai_server/` | TBD | TBD | TBD | TBD |
 | `backend/` | TBD | TBD | TBD | TBD |
 | `frontend/` | TBD | TBD | TBD | TBD |
 
+To deploy a robot package from a dev PC to the Jetson (code is edited on the PC; the Jetson's `~/catkin_ws/src/` is a copy):
+
+```bash
+rsync -av --delete --exclude='__pycache__/' --exclude='*.pyc' \
+  robot/patroller_bringup/ <user>@<robot-ip>:catkin_ws/src/patroller_bringup/
+ssh <user>@<robot-ip> 'source /opt/ros/melodic/setup.bash && cd ~/catkin_ws && catkin_make'
+```
+
 To view the robot from a dev PC (Stage A):
 
-- Ubuntu 24.04 has no native ROS 1 packages, so the dev PC uses ROS Noetic from RoboStack in a conda env. Noetic tools work with the robot's Melodic master.
-- One-time setup:
+- Ubuntu 24.04 has no native ROS 1 packages, so the dev PC uses ROS Noetic from RoboStack in a conda env. Noetic tools work with the robot's Melodic master (verified 2026-12-11).
+- One-time setup. Use the minimal package set: the full `ros-noetic-desktop` pulls in large extras and failed to download once.
 
   ```bash
-  conda create -n ros_noetic --override-channels --strict-channel-priority \
-    -c robostack-noetic -c conda-forge ros-noetic-desktop ros-noetic-teleop-twist-keyboard
+  conda create -n ros_noetic --override-channels --strict-channel-priority -c robostack-noetic -c conda-forge \
+    ros-noetic-rviz ros-noetic-roslaunch ros-noetic-rostopic ros-noetic-rosservice ros-noetic-rosnode \
+    ros-noetic-tf ros-noetic-tf2-ros ros-noetic-teleop-twist-keyboard ros-noetic-std-srvs \
+    ros-noetic-nav-msgs ros-noetic-geometry-msgs ros-noetic-sensor-msgs
   ```
 
-- On the robot, set `ROS_IP` **before** anything starts the ROS master. Otherwise the master advertises the robot's hostname, which the PC can't resolve.
+- **Network:** the robot has a static address on the office Wi-Fi. It isn't written here: ask the team for `<robot-ip>` and the SSH `<user>`.
+- **Fallback when Wi-Fi fails:** a direct LAN cable. The PC shares the link and gives the robot an address:
+
+  ```bash
+  nmcli connection add type ethernet ifname <pc-eth-iface> con-name jetson-direct ipv4.method shared
+  nmcli connection up jetson-direct
+  journalctl -u NetworkManager --since "-5 min" | grep DHCPACK   # robot IP
+  ```
+
+- On the robot, set `ROS_IP` **before** anything starts the ROS master. Otherwise the master advertises the robot's hostname, which the PC can't resolve. The robot's `~/.bashrc` sets both variables to the Wi-Fi IP, but only for interactive shells. Export both explicitly in `ssh <host> '<command>'` calls, and when you connect over the LAN cable:
 
   ```bash
   export ROS_IP=<robot-ip> ROS_MASTER_URI=http://<robot-ip>:11311
@@ -141,7 +169,6 @@ To view the robot from a dev PC (Stage A):
   source robot/patroller_bringup/scripts/ros_dev_pc.sh <robot-ip>    # env, ROS_IP, QT_QPA_PLATFORM=xcb
   rviz -d robot/patroller_bringup/rviz/amcl_check.rviz                # map, scan, particles, amcl_pose
   python robot/patroller_bringup/scripts/amcl_check.py --nomotion 20  # PASS/FAIL vs Start (0,0,0)
-  rosrun teleop_twist_keyboard teleop_twist_keyboard.py _speed:=0.2 _turn:=0.5
   ```
 
 ## Git rules
