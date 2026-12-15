@@ -1,0 +1,23 @@
+# slam_gmapping parameters for launch/mapping.launch.
+# mapping.launch includes the vendor jetracer/launch/gmapping.launch and then
+# loads this file into the same node namespace, so every key here overrides
+# the vendor value. Keys not listed (sigma, lstep, srr, ...) keep the vendor
+# values. Check the effective set with:
+#   roslaunch --dump-params patroller_bringup mapping.launch
+
+# Frames, from the TF tree measured on the robot (2026-12-08):
+#   map -> odom (slam_gmapping) -> base_footprint (robot_pose_ekf)
+#     -> laser_frame (static, vendor lidar.launch)
+map_frame: map
+odom_frame: odom
+base_frame: base_footprint
+
+maxUrange: 8.0            # m, usable laser range (RPLIDAR A1 max is ~12 m)
+maxRange: 10.0            # m, beams beyond this are treated as no-hit
+linearUpdate: 0.1         # m travelled before processing a scan
+angularUpdate: 0.1        # rad turned before processing a scan
+temporalUpdate: 1.0       # s, also process a scan this often when not moving
+particles: 60
+delta: 0.05               # m/cell, map resolution
+map_update_interval: 2.0  # s between /map publications
+minimumScore: 50          # reject weak scan matches (avoids pose jumps)
