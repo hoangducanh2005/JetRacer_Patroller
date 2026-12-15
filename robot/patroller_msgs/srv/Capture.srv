@@ -1,0 +1,6 @@
+# R-3 /patroller/capture, returns immediately (API-CONTRACTS §4)
+string patrol_session_id
+string slot_id
+uint8 attempt
+---
+bool accepted
