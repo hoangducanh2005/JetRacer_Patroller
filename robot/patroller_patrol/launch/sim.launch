@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!--
+  Navigation without the robot: the saved map, a pretend car (scripts/sim_car.py) and the same
+  move_base settings as navigation.launch. Nothing here talks to the hardware.
+
+  Always use a separate ROS master, so that it can't mix with a real session:
+    export ROS_MASTER_URI=http://127.0.0.1:11312 ROS_IP=127.0.0.1
+    roslaunch -p 11312 patroller_patrol sim.launch x:=<m> y:=<m> yaw:=<rad>
+-->
+<launch>
+  <arg name="map_file" default="$(env HOME)/patroller_data/maps/office_v1.yaml"/>
+  <arg name="nav_config" default="$(find patroller_bringup)/config/move_base.yaml"
+       doc="The move_base overrides that navigation.launch uses."/>
+  <arg name="x" default="0.0" doc="Start pose of the pretend car, map frame [m, m, rad]"/>
+  <arg name="y" default="0.0"/>
+  <arg name="yaw" default="0.0"/>
+  <arg name="obstacles" default="[]" doc="Things that aren't on the map: [[x, y, radius], ...] in metres"/>
+
+  <node pkg="map_server" type="map_server" name="map_server" args="$(arg map_file)"/>
+
+  <node pkg="patroller_patrol" type="sim_car.py" name="sim_car" output="screen" required="true">
+    <param name="x" value="$(arg x)"/>
+    <param name="y" value="$(arg y)"/>
+    <param name="yaw" value="$(arg yaw)"/>
+    <rosparam param="obstacles" subst_value="true">$(arg obstacles)</rosparam>
+  </node>
+
+  <include file="$(find jetracer)/launch/move_base.launch"/>
+  <rosparam ns="move_base" command="load" file="$(arg nav_config)"/>
+</launch>
